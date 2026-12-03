@@ -153,6 +153,7 @@ public class JellyTrackApiClient : BackgroundService
                     if (config is null || !config.Enabled || string.IsNullOrWhiteSpace(config.ApiKey)
                         || !TryResolveEndpoint(config.JellyTrackUrl, out var endpoint))
                     {
+                        if (GetQueueDepth() == 0) break;
                         await Task.Delay(RetryDelay, stoppingToken).ConfigureAwait(false);
                         continue;
                     }
