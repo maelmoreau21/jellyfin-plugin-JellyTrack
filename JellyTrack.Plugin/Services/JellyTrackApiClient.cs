@@ -85,7 +85,15 @@ public class JellyTrackApiClient : BackgroundService
         {
             AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(15),
-            ConnectTimeout = TimeSpan.FromSeconds(5)
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            // TLS 1.3 only: the hybrid post-quantum key exchange (X25519MLKEM768)
+            // exists only in TLS 1.3. .NET has no API to pick TLS groups; the OS
+            // stack (OpenSSL 3.5+, recent SChannel) offers ML-KEM first and the
+            // JellyTrack server refuses classical groups in PQ_STRICT mode.
+            SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls13
+            }
         };
 
         return new HttpClient(handler, disposeHandler: true)

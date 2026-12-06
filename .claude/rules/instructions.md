@@ -2,21 +2,21 @@
 
 ![JellyTrack Plugin Logo](../../assets/banner.png)
 
-# JellyTrack Plugin - AI Agent Instructions (v1.6.0.0)
+# JellyTrack Plugin - AI Agent Instructions (v2.2.x)
 
 IMPORTANT (for AI agents) - read this document before proposing changes.
 
 - Do not hallucinate payload formats, event fields, or i18n keys.
   - Canonical sources: `JellyTrack.Plugin/Models/*.cs`, `JellyTrack.Plugin/Notifiers/*`, `JellyTrack.Plugin/Services/*`.
 - Do not invent the server contract.
-  - Canonical app source: `JellyTrack/src/app/api/plugin/events/route.ts`.
+  - Canonical app source: `JellyTrack/internal/plugin/events.go` (Go).
 - Respect endpoint conventions, event schema, and plugin key contract from the parent project.
 - Recommended install method for end users: Jellyfin catalog via `manifest.json`.
 - Do not commit, push, create branches, or merge without an explicit user request.
 
 ## 1. Overview
 
-The JellyTrack plugin (C#) emits Jellyfin events to the JellyTrack app (Next.js).
+The JellyTrack plugin (C#) emits Jellyfin events to the JellyTrack app (Go).
 
 Main pipeline:
 
@@ -29,15 +29,15 @@ Goal: reliable, idempotent, low-noise telemetry.
 
 ## 2. Canonical stack
 
-- Language: C# (`net9.0`)
+- Language: C# (`net10.0`, enforced by the `.csproj`)
 - Patterns: `IEventConsumer<T>`, `IScheduledTask`, `IHostedService`
 - Serialization: `System.Text.Json`
 - Networking: `HttpClient` via `IHttpClientFactory`
-- Jellyfin API: `Jellyfin.Controller` + `Jellyfin.Model` (10.11.x, `JellyfinPackageVersion=10.11.10`)
+- Jellyfin API: `Jellyfin.Controller` + `Jellyfin.Model` (12.4.x, `JellyfinPackageVersion=12.4.0`, `targetAbi` 12.0.0.0)
 
 ## 3. Compatibility contract with JellyTrack app
 
-Server reference: `JellyTrack/src/app/api/plugin/events/route.ts`
+Server reference: `JellyTrack/internal/plugin/events.go` (`allowedEvents`)
 
 ### 3.1 Event types emitted by the plugin
 
@@ -51,6 +51,8 @@ Source: `JellyTrack.Plugin/Models/*.cs`
 - `SessionEnded`
 - `LibraryChanged`
 
+The server also accepts `MediaDownloaded` (aliases `ItemDownloaded`, `DownloadCompleted`).
+
 Note: the server route must accept all emitted event types. Verify the app contract before changing payloads.
 
 ### 3.2 Required schema version
@@ -61,12 +63,12 @@ Note: the server route must accept all emitted event types. Verify the app contr
 
 ### 3.3 Plugin key auth (hash-at-rest on app side)
 
-- The plugin sends the raw key (never a hash) only over HTTP.
+- The plugin sends the raw key (never a hash) in a request header. Prefer an `https://` endpoint: see section 5.1.
 - Supported and recommended headers:
   - `Authorization: Bearer <pluginKey>`
   - `X-Api-Key: <pluginKey>`
 - Plugin source: `JellyTrack.Plugin/Services/JellyTrackApiClient.cs`.
-- App side compares against the stored scrypt hash (`pluginApiKey`) via timing-safe compare.
+- App side compares against the stored scrypt hash (`pluginApiKey`, peppered with `PLUGIN_KEY_PEPPER`) via timing-safe compare.
 
 Important:
 - Never attempt to reproduce the scrypt hash in the plugin.
@@ -74,9 +76,9 @@ Important:
 
 ### 3.4 Multi-server scoped keys
 
-- App format: `jts3.<serverIdBase64url>.<rawKey>`.
+- App format: `jts4.<jellyfinServerIdBase64url>.<HMAC-SHA256 signature base64url>` (`internal/api/settings_servers.go`).
 - The plugin must pass this token as-is (no parsing).
-- The server extracts the scoped part and checks it against the payload `serverId`.
+- The server verifies the HMAC for that server ID (`verifyScoped` in `internal/plugin/events.go`) and checks it against the payload `serverId`.
 
 ## 4. Heartbeat policy (network performance)
 
@@ -98,6 +100,14 @@ Source: `JellyTrack.Plugin/Services/JellyTrackApiClient.cs`
 - Flush queued events before sending a new event.
 - On network/API failure: requeue and retry on subsequent sends.
 - `PlaybackProgress` retries can be coalesced; see `JellyTrackApiClient`.
+
+### 5.1 Transport security (post-quantum)
+
+- `CreateSafeHttpClient` allows TLS 1.3 only (`SslOptions.EnabledSslProtocols = Tls13`), no redirects.
+- .NET has no API to choose TLS key exchange groups. ML-KEM (`X25519MLKEM768`) comes from the host stack (OpenSSL 3.5+ or recent SChannel).
+- The JellyTrack server enforces it: with `PQ_STRICT=true` (default) and native HTTPS, a classical handshake is refused.
+- The server records the transport of each heartbeat (`details.transport`) and shows it in Admin > Plugin health.
+- Do not add certificate-validation bypasses (`ServerCertificateCustomValidationCallback`).
 
 ## 6. Working structure (useful map)
 
@@ -122,19 +132,19 @@ Source: `JellyTrack.Plugin/Services/JellyTrackApiClient.cs`
 
 Before finalization:
 
-1. Verify contract compatibility with `JellyTrack/src/app/api/plugin/events/route.ts`.
+1. Verify contract compatibility with `JellyTrack/internal/plugin/events.go`.
 2. Verify `eventSchemaVersion` for any new event.
 3. Verify auth headers remain compatible (`Authorization` + `X-Api-Key`).
-4. Run `dotnet build` in `JellyTrack.Plugin/JellyTrack.Plugin`.
+4. Run `dotnet build` and `dotnet test` on `plugin-jellytrack.sln`.
 5. If the contract changes, update in parallel:
    - `JellyTrack/.claude/rules/instructions.md`
-   - `JellyTrack.Plugin/.claude/rules/instructions.md`
+   - `jellyfin-plugin-JellyTrack/.claude/rules/instructions.md`
 6. Ensure no real secrets are added to the repo (manifest/config/doc).
 
 ## 9. Reference commands
 
-- Build plugin: `dotnet build JellyTrack.Plugin/JellyTrack.Plugin/JellyTrack.Plugin.csproj`
-- Build solution: `dotnet build JellyTrack.Plugin/plugin-jellytrack.sln`
+- Build plugin: `dotnet build JellyTrack.Plugin/JellyTrack.Plugin.csproj`
+- Build and test solution: `dotnet test plugin-jellytrack.sln`
 - Update manifest: `python scripts/update_manifest.py`
 
 ## 10. Anti-hallucination checklist
@@ -145,13 +155,13 @@ Always verify before proposing:
 - `JellyTrack.Plugin/Services/JellyTrackApiClient.cs`
 - `JellyTrack.Plugin/Services/HeartbeatService.cs`
 - `JellyTrack.Plugin/Configuration/configPage.html`
-- `JellyTrack/src/app/api/plugin/events/route.ts`
-- `JellyTrack/src/lib/pluginKeyManager.ts`
-- `JellyTrack/src/lib/pluginServerKey.ts`
+- `JellyTrack/internal/plugin/events.go`
+- `JellyTrack/internal/settings/settings.go` (key generation)
+- `JellyTrack/internal/api/settings_servers.go` (scoped `jts4` keys)
 
 If in doubt: read the file, do not guess.
 
 ---
 
-This document is the reference for JellyTrack Plugin v1.6.0.0.
+This document is the reference for JellyTrack Plugin v2.2.x.
 Any contract change (payload, auth, schema version) must update this document in the same PR.
