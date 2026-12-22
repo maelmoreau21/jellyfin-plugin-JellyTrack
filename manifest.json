@@ -9,6 +9,14 @@
         "imageUrl": "https://raw.githubusercontent.com/maelmoreau21/jellyfin-plugin-JellyTrack/main/assets/banner.png",
         "versions": [
             {
+                "version": "2.2.3.0",
+                "changelog": "## v2.2.3.0\n- Load on every Jellyfin 12.x: 2.2.0 to 2.2.2 were refused by Jellyfin 12.0 to 12.3.\n- Only count an event as sent when JellyTrack confirms it. A wrong address (web page, login portal) no longer looks successful.\n- Settings page: show the last accepted delivery, the exact error, or that the plugin is disabled.\n- Explain redirects, HTTPS/TLS 1.3, host name and connection errors.\n- One event JellyTrack cannot store no longer blocks all the following ones.\n- Capture each playback event once, in order; send library changes in small batches.\n\n## v2.2.2.0\n- TLS 1.3 only for https:// endpoints, required for post-quantum key exchange (X25519MLKEM768).\n- Admin > Plugin health in JellyTrack now shows the encryption used by the plugin.\n- Update xunit.runner.visualstudio to 4.0.2; weekly vulnerability scan in CI.\n\n## v2.2.1.0\n- Update test SDK and dependencies to latest stable versions.\n- Prevent idle polling loop in delivery worker when plugin is disabled or unconfigured.\n",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/maelmoreau21/jellyfin-plugin-JellyTrack/releases/download/v2.2.3.0/Jellyfin.Plugin.JellyTrack-2.2.3.0.zip",
+                "checksum": "4f8346b855a811748e4b9c322a0bb5a1",
+                "timestamp": "2026-12-22T18:17:55Z"
+            },
+            {
                 "version": "2.2.2.0",
                 "changelog": "## v2.2.2.0\n- TLS 1.3 only for https:// endpoints, required for post-quantum key exchange (X25519MLKEM768).\n- Admin > Plugin health in JellyTrack now shows the encryption used by the plugin.\n- Update xunit.runner.visualstudio to 4.0.2; weekly vulnerability scan in CI.\n\n## v2.2.1.0\n- Update test SDK and dependencies to latest stable versions.\n- Prevent idle polling loop in delivery worker when plugin is disabled or unconfigured.\n",
                 "targetAbi": "12.0.0.0",
