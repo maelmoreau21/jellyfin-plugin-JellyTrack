@@ -3,7 +3,7 @@
   "plugin.description": "Отправляет события воспроизведения и метаданные в JellyTrack для анализа.",
   "config.enable": "Включить плагин",
   "config.jellytrackUrl.label": "URL JellyTrack",
-  "config.jellytrackUrl.description": "Целевой URL. Примеры: http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "Целевой URL. Примеры: http://192.168.1.100:3000",
   "config.apiKey.label": "API-ключ",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Интервал сигнала активности (секунды)",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "Zakryvat prosmotry pri zavershenii sessii",
   "config.preferredLanguage.auto": "Auto - ispolzovat yazyk servera Jellyfin",
   "task.heartbeat.name": "Heartbeat JellyTrack",
-  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
+  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information.",
+  "config.status.disabled": "Плагин отключён: события не отправляются. Включите плагин и сохраните настройки.",
+  "config.status.ok": "Последняя отправка, принятая JellyTrack: {date}",
+  "config.status.error": "JellyTrack не получает события. {message} (в очереди: {count})",
+  "config.status.none": "С момента запуска Jellyfin отправок ещё не было."
 }

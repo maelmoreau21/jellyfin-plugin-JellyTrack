@@ -33,7 +33,7 @@ Goal: reliable, idempotent, low-noise telemetry.
 - Patterns: `IEventConsumer<T>`, `IScheduledTask`, `IHostedService`
 - Serialization: `System.Text.Json`
 - Networking: `HttpClient` via `IHttpClientFactory`
-- Jellyfin API: `Jellyfin.Controller` + `Jellyfin.Model` (12.4.x, `JellyfinPackageVersion=12.4.0`, `targetAbi` 12.0.0.0)
+- Jellyfin API: `Jellyfin.Controller` + `Jellyfin.Model` (`JellyfinPackageVersion=12.0.0`, `targetAbi` 12.0.0.0; tests use 12.4.0). Never compile against a version newer than `targetAbi`: Jellyfin then disables the plugin
 
 ## 3. Compatibility contract with JellyTrack app
 
@@ -95,10 +95,13 @@ Goal: reduce network noise while keeping a periodic health signal.
 
 Source: `JellyTrack.Plugin/Services/JellyTrackApiClient.cs`
 
-- Short HTTP timeout (5s) to avoid blocking the Jellyfin host.
+- Background delivery (30s timeout); Jellyfin callbacks only enqueue.
+- An event is delivered only when JellyTrack answers `{"success":true}`. Any other 200 is an error.
+- Capture playback through `IEventConsumer<T>` only. Do not also subscribe to `ISessionManager` (duplicates, reordering).
 - Retry queue is bounded by `RetryQueueSize` (default 500, min 10).
 - Flush queued events before sending a new event.
-- On network/API failure: requeue and retry on subsequent sends.
+- On failure the event stays first in the queue and is retried every 10s. HTTP 400/413/415/422 are discarded at once, HTTP 500 after 30 attempts.
+- `GET /JellyTrack/Status` gives the last success and last error shown on the settings page.
 - `PlaybackProgress` retries can be coalesced; see `JellyTrackApiClient`.
 
 ### 5.1 Transport security (post-quantum)

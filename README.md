@@ -36,16 +36,15 @@ The actual data available depends on your Jellyfin version, its clients and play
 
 ## Compatibility and downloads
 
-The current **unreleased 2.1.0.0 candidate** targets **Jellyfin 12.2+ compatible APIs**, **.NET 10** and `targetAbi: 12.2.0.0`. The project no longer builds or advertises Jellyfin 10.x/11.x packages.
+Version **2.2.3.0** supports **every Jellyfin 12.x release** (**.NET 10**, `targetAbi: 12.0.0.0`). Jellyfin 10.x and 11.x are not supported.
 
-| Version | Validation of this candidate |
+| Version | Validation of 2.2.3.0 |
 | --- | --- |
-| Jellyfin 12.0 | Candidate DLL fails to load with the 12.0 assemblies; excluded. |
-| Jellyfin 12.1 | Candidate DLL fails to load with the 12.1 assemblies; excluded. |
-| Jellyfin 12.2 | Restore/build/unit tests and isolated service registration pass. Real server playback has **not** been tested. |
-| Future versions | Require compatible APIs and separate verification; no blanket compatibility claim. |
+| Jellyfin 12.0 | Real server in Docker: load, settings, playback, pause, seek, stop and session end received by JellyTrack. |
+| Jellyfin 12.4 | Same checks, plus the settings page in the browser and HTTPS with TLS 1.3. |
+| Jellyfin 12.1 to 12.3 | Same assembly references; not run separately. |
 
-The manifest retains historical Jellyfin 12 packages with their original checksums and ABI requirements. Their ABI labels do not prove runtime validation. Builds before Jellyfin 12 are removed from the catalog, while [historical GitHub releases and downloads](https://github.com/maelmoreau21/jellyfin-plugin-JellyTrack/releases) remain unchanged. The candidate is available locally only until manually published.
+Do not use 2.2.2.0 on Jellyfin 12.0: it was compiled against 12.4, so Jellyfin disables it at startup and nothing is sent. The plugin is now compiled against 12.0.0 and tested with the 12.4.0 packages.
 
 See [the validation report](docs/JELLYFIN12_MODERNIZATION.md) for evidence and limitations.
 
@@ -120,14 +119,16 @@ Use this method only if you cannot install from the Jellyfin plugin repository.
 3. Place the package files together in the appropriate Jellyfin `plugins` subdirectory, following Jellyfin's manual plugin installation rules. The archive includes `meta.json`, the plugin DLL and accompanying artifacts.
 4. Start Jellyfin, confirm the plugin is loaded, then configure and enable it.
 
-The new candidate requires Jellyfin 12.2 or later compatible APIs. It cannot be installed on Jellyfin 10.x, 11.x, 12.0 or 12.1.
+Jellyfin 12.0 or later is required.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Plugin installed but no events arrive | Confirm **Enable plugin** is checked, the JellyTrack URL is correct, the API key is configured, and actual playback occurred. |
+| Plugin installed but no events arrive | Open the plugin settings: the line at the top shows the last delivery accepted by JellyTrack or the exact error. Confirm **Enable plugin** is checked, the JellyTrack URL is correct, the API key is configured, and actual playback occurred. |
 | Test connection fails | Verify the hostname and port **from the Jellyfin server**, not just from your desktop browser. Check reverse proxy rules and certificates. |
+| Address is not the event endpoint, or redirects | Enter only the base address, for example `http://192.168.1.100:3000`, without a page such as `/dashboard`. Use the final `https://` address if the proxy redirects. |
+| HTTPS connection failed | The reverse proxy must accept TLS 1.3 and the Jellyfin host must trust its certificate. |
 | HTTP 401 / unauthorized | Verify the plugin key against the JellyTrack server's current plugin credentials; check whether a key was rotated. |
 | Plugin missing from the catalog | Refresh Jellyfin plugin repositories, check the manifest URL and select a package compatible with your Jellyfin version. |
 | Some seek or track-change events missing | Event coverage depends on Jellyfin/client reporting and player behavior. Review plugin logs before assuming a server-side failure. |
@@ -137,7 +138,7 @@ When reporting a bug, include the Jellyfin version, plugin version, reproduction
 
 ## Development
 
-The source uses **.NET 10 only** with stable `Jellyfin.Controller` and `Jellyfin.Model` **12.2.0**. The plugin GUID and assembly name remain unchanged. Jellyfin itself resolves two transitive ICU4N alpha packages for which no stable release exists; they are not shipped in the plugin ZIP. See the validation report for the remaining upstream limitation.
+The source uses **.NET 10 only** with stable `Jellyfin.Controller` and `Jellyfin.Model`: **12.0.0** for the plugin (oldest supported server), **12.4.0** for the tests. The plugin GUID and assembly name remain unchanged. Jellyfin itself resolves two transitive ICU4N alpha packages for which no stable release exists; they are not shipped in the plugin ZIP. See the validation report for the remaining upstream limitation.
 
 ```powershell
 dotnet restore

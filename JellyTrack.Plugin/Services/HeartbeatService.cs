@@ -121,7 +121,7 @@ public class HeartbeatService : IScheduledTask, IHostedService, IDisposable
 
         if (!IsConfigurationReadyForSend(config, out var skipReason))
         {
-            _logger.LogDebug("Skipping JellyTrack heartbeat ({Source}): {Reason}", source, skipReason);
+            _logger.LogWarning("Skipping JellyTrack heartbeat ({Source}): {Reason}", source, skipReason);
             return;
         }
 
@@ -129,28 +129,7 @@ public class HeartbeatService : IScheduledTask, IHostedService, IDisposable
         try
         {
             LogContainerLocalhostHint(config.JellyTrackUrl);
-            var pluginVersion = Plugin.Instance?.Version.ToString() ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0";
-
-            var users = UserSnapshotResolver.ResolveHeartbeatUsers(_userManager, _logger);
-            var runtimeMetrics = _apiClient.GetRuntimeMetricsSnapshot();
-
-            var payload = new HeartbeatEvent
-            {
-                PluginVersion = pluginVersion,
-                ServerName = _appHost.FriendlyName,
-                JellyfinVersion = _appHost.ApplicationVersionString,
-                Users = users,
-                ServerLanguage = !string.IsNullOrWhiteSpace(config.PreferredLanguage)
-                    ? config.PreferredLanguage
-                    : CultureInfo.CurrentUICulture.Name,
-                PluginMetrics = new HeartbeatPluginMetrics
-                {
-                    QueueDepth = runtimeMetrics.QueueDepth,
-                    Retries = runtimeMetrics.RetryAttempts,
-                    LastHttpCode = runtimeMetrics.LastHttpCode,
-                    CoalescedProgressEvents = runtimeMetrics.CoalescedProgressEvents,
-                },
-            };
+            var payload = BuildHeartbeat(_apiClient, _appHost, UserSnapshotResolver.ResolveHeartbeatUsers(_userManager, _logger));
 
             var success = await _apiClient.SendEventAsync(payload, cancellationToken).ConfigureAwait(false);
             if (success)
@@ -158,7 +137,7 @@ public class HeartbeatService : IScheduledTask, IHostedService, IDisposable
                 _logger.LogInformation(
                     "JellyTrack heartbeat queued ({Source}) with {UserCount} users",
                     source,
-                    users.Count);
+                    payload.Users.Count);
             }
             else
             {
@@ -171,6 +150,31 @@ public class HeartbeatService : IScheduledTask, IHostedService, IDisposable
         {
             _sendLock.Release();
         }
+    }
+
+    internal static HeartbeatEvent BuildHeartbeat(JellyTrackApiClient apiClient, IServerApplicationHost appHost, List<HeartbeatUser> users)
+    {
+        var config = Plugin.Instance?.Configuration;
+        var metrics = apiClient.GetRuntimeMetricsSnapshot();
+        return new HeartbeatEvent
+        {
+            PluginVersion = Plugin.Instance?.Version.ToString() ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0",
+            ServerId = appHost.SystemId,
+            ServerName = appHost.FriendlyName,
+            JellyfinVersion = appHost.ApplicationVersionString,
+            Users = users,
+            ServerLanguage = !string.IsNullOrWhiteSpace(config?.PreferredLanguage)
+                ? config.PreferredLanguage
+                : CultureInfo.CurrentUICulture.Name,
+            HeartbeatIntervalSeconds = config?.HeartbeatIntervalSeconds ?? PluginConfiguration.DefaultHeartbeatIntervalSeconds,
+            PluginMetrics = new HeartbeatPluginMetrics
+            {
+                QueueDepth = metrics.QueueDepth,
+                Retries = metrics.RetryAttempts,
+                LastHttpCode = metrics.LastHttpCode,
+                CoalescedProgressEvents = metrics.CoalescedProgressEvents,
+            },
+        };
     }
 
     private static bool IsConfigurationReadyForSend(PluginConfiguration config, out string reason)

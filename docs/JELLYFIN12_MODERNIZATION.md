@@ -1,5 +1,7 @@
 # Jellyfin 12 modernization — 11 octobre 2026
 
+> Rapport historique de la version 2.1. Depuis la 2.2.3.0, le plugin est compilé contre Jellyfin 12.0.0 et fonctionne sur 12.0 et 12.4 : voir le README.
+
 Les changements sont appliqués dans `codex/jellyfin12-modernization`, créée depuis `origin/main`. Le README comportait déjà des changements locaux, conservés et adaptés. La version candidate est **2.1.0.0**, distincte des releases historiques. Aucun push, aucune publication, aucune modification de données de production.
 
 ## Dépendances et cible

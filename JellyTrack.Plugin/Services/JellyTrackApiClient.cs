@@ -10,12 +10,25 @@ using Microsoft.Extensions.Logging;
 namespace JellyTrack.Plugin.Services;
 
 public sealed record TestConnectionResult(bool Success, HttpStatusCode? StatusCode, string Message, string Endpoint);
-public sealed record PluginRuntimeMetricsSnapshot(int QueueDepth, int RetryAttempts, int? LastHttpCode, int CoalescedProgressEvents);
+public sealed record PluginRuntimeMetricsSnapshot(
+    int QueueDepth,
+    int RetryAttempts,
+    int? LastHttpCode,
+    int CoalescedProgressEvents,
+    DateTime? LastSuccessUtc = null,
+    string? LastError = null);
 
 public class JellyTrackApiClient : BackgroundService
 {
     public const int MaxResponseBodyChars = 4096;
     private const string DefaultPluginEventsPath = "/api/plugin/events";
+
+    // JellyTrack answers 500 both during a database outage and for an event it can
+    // never store. Retry about five minutes, then let the following events through.
+    internal const int MaxServerErrorAttempts = 30;
+
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DeliveryTimeout = TimeSpan.FromSeconds(30);
 
     private readonly HttpClient _httpClient;
     private readonly ILogger<JellyTrackApiClient> _logger;
@@ -32,31 +45,9 @@ public class JellyTrackApiClient : BackgroundService
     private int _coalescedProgressEventsCount;
     private int? _lastHttpCode;
     private readonly object _telemetryLock = new();
-    private readonly object _workerStartLock = new();
-    private Task? _workerLoopTask;
-    private CancellationTokenSource? _workerCts;
-
-    public void EnsureWorkerStarted()
-    {
-        if (_workerLoopTask is not null && !_workerLoopTask.IsCompleted)
-        {
-            return;
-        }
-
-        lock (_workerStartLock)
-        {
-            if (_workerLoopTask is null || _workerLoopTask.IsCompleted)
-            {
-                _workerCts ??= new CancellationTokenSource();
-                _workerLoopTask = Task.Run(() => ExecuteAsync(_workerCts.Token));
-            }
-        }
-    }
-
-    public override Task StartAsync(CancellationToken cancellationToken)
-    {
-        return base.StartAsync(cancellationToken);
-    }
+    private DateTime? _lastSuccessUtc;
+    private string? _lastError;
+    private int _inFlightAttempts;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -98,7 +89,8 @@ public class JellyTrackApiClient : BackgroundService
 
         return new HttpClient(handler, disposeHandler: true)
         {
-            Timeout = TimeSpan.FromSeconds(5)
+            // Deliveries run in the background worker and never block Jellyfin.
+            Timeout = DeliveryTimeout
         };
     }
 
@@ -106,9 +98,14 @@ public class JellyTrackApiClient : BackgroundService
     public Task<bool> SendEventAsync(PluginEvent eventPayload, CancellationToken cancellationToken = default)
     {
         var config = _configuration();
-        if (cancellationToken.IsCancellationRequested || config is null || !config.Enabled
-            || string.IsNullOrWhiteSpace(config.ApiKey) || !TryResolveEndpoint(config.JellyTrackUrl, out _))
+        if (cancellationToken.IsCancellationRequested || config is null || !config.Enabled)
         {
+            return Task.FromResult(false);
+        }
+
+        if (string.IsNullOrWhiteSpace(config.ApiKey) || !TryResolveEndpoint(config.JellyTrackUrl, out _))
+        {
+            RecordFailure("The plugin is enabled but its JellyTrack URL or API key is missing or invalid.", null);
             return Task.FromResult(false);
         }
 
@@ -170,6 +167,7 @@ public class JellyTrackApiClient : BackgroundService
                         if (_inFlight is null && _deliveryQueue.First is { } first)
                         {
                             _inFlight = first.Value;
+                            _inFlightAttempts = 0;
                             _deliveryQueue.RemoveFirst();
                         }
                     }
@@ -203,7 +201,8 @@ public class JellyTrackApiClient : BackgroundService
         }
     }
 
-    public async Task<TestConnectionResult> TestConnectionAsync(
+    /// <summary>Checks unsaved settings. Does not change the delivery status.</summary>
+    public Task<TestConnectionResult> TestConnectionAsync(
         string configuredUrl,
         string apiKey,
         PluginEvent eventPayload,
@@ -214,132 +213,204 @@ public class JellyTrackApiClient : BackgroundService
 
         if (string.IsNullOrWhiteSpace(normalizedApiKey))
         {
-            return new TestConnectionResult(false, null, "API key is required.", string.Empty);
+            return Task.FromResult(new TestConnectionResult(false, null, "API key is required.", string.Empty));
         }
 
         if (!TryResolveEndpoint(normalizedUrl, out var endpoint))
         {
-            return new TestConnectionResult(false, null, "Invalid or disallowed JellyTrack URL.", normalizedUrl);
+            return Task.FromResult(new TestConnectionResult(
+                false, null, "Invalid or disallowed JellyTrack URL. It must start with http:// or https://, for example http://192.168.1.100:3000.", normalizedUrl));
         }
 
+        return PostAsync(endpoint, normalizedApiKey, eventPayload, TestTimeout, cancellationToken);
+    }
+
+    /// <summary>Sends one event with the saved settings, without the queue, and reports the real outcome.</summary>
+    public async Task<TestConnectionResult> SendNowAsync(PluginEvent eventPayload, CancellationToken cancellationToken = default)
+    {
+        var config = _configuration();
+        var result = await TestConnectionAsync(
+            config?.JellyTrackUrl ?? string.Empty, config?.ApiKey ?? string.Empty, eventPayload, cancellationToken).ConfigureAwait(false);
+        Record(result);
+        return result;
+    }
+
+    public PluginRuntimeMetricsSnapshot GetRuntimeMetricsSnapshot()
+    {
+        lock (_telemetryLock)
+        {
+            return new PluginRuntimeMetricsSnapshot(
+                QueueDepth: GetQueueDepth(),
+                RetryAttempts: Volatile.Read(ref _retryAttempts),
+                LastHttpCode: _lastHttpCode,
+                CoalescedProgressEvents: Volatile.Read(ref _coalescedProgressEventsCount),
+                LastSuccessUtc: _lastSuccessUtc,
+                LastError: _lastError);
+        }
+    }
+
+    // True when the event left the queue: stored by JellyTrack, or impossible to store.
+    private async Task<bool> SendSingleEventAsync(Uri endpoint, string apiKey, PluginEvent eventPayload, CancellationToken cancellationToken)
+    {
+        var result = await PostAsync(endpoint, apiKey.Trim(), eventPayload, DeliveryTimeout, cancellationToken).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested && !result.Success)
+        {
+            return false;
+        }
+
+        var newFailure = Record(result);
+        if (result.Success)
+        {
+            _logger.Log(
+                eventPayload is PlaybackProgressEvent ? LogLevel.Debug : LogLevel.Information,
+                "JellyTrack event {Event} sent successfully",
+                eventPayload.Event);
+            return true;
+        }
+
+        // Invalid payloads cannot heal on retry. Everything else (key, URL, proxy,
+        // outage) can be fixed by the administrator without losing the event.
+        _inFlightAttempts++;
+        var code = (int?)result.StatusCode;
+        if (code is 400 or 413 or 415 or 422 || (code == 500 && _inFlightAttempts >= MaxServerErrorAttempts))
+        {
+            _logger.LogWarning("Discarding JellyTrack event {Event} (HTTP {Code}): {Reason}", eventPayload.Event, code, result.Message);
+            return true;
+        }
+
+        // One warning per distinct problem, then a reminder about every five minutes.
+        _logger.Log(
+            newFailure || _inFlightAttempts % 30 == 0 ? LogLevel.Warning : LogLevel.Debug,
+            "JellyTrack event {Event} not delivered to {Endpoint}, will retry: {Reason}",
+            eventPayload.Event,
+            result.Endpoint,
+            result.Message);
+        return false;
+    }
+
+    private bool Record(TestConnectionResult result)
+    {
+        if (!result.Success)
+        {
+            return RecordFailure(result.Message, (int?)result.StatusCode);
+        }
+
+        lock (_telemetryLock)
+        {
+            _lastHttpCode = (int?)result.StatusCode;
+            _lastSuccessUtc = DateTime.UtcNow;
+            _lastError = null;
+        }
+
+        return false;
+    }
+
+    private bool RecordFailure(string message, int? httpCode)
+    {
+        lock (_telemetryLock)
+        {
+            var changed = !string.Equals(_lastError, message, StringComparison.Ordinal);
+            _lastHttpCode = httpCode ?? _lastHttpCode;
+            _lastError = message;
+            return changed;
+        }
+    }
+
+    private async Task<TestConnectionResult> PostAsync(Uri endpoint, string apiKey, PluginEvent eventPayload, TimeSpan limit, CancellationToken cancellationToken)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            cancellationToken = timeout.Token;
-            using var request = BuildAuthenticatedRequest(endpoint, normalizedApiKey, eventPayload);
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            var responseBody = (await ReadResponseBodyAsync(response, cancellationToken).ConfigureAwait(false))
-                .Replace(normalizedApiKey, "[redacted]", StringComparison.Ordinal);
+            timeout.CancelAfter(limit);
+            using var request = BuildAuthenticatedRequest(endpoint, apiKey, eventPayload);
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            var body = (await ReadResponseBodyAsync(response, timeout.Token).ConfigureAwait(false))
+                .Replace(apiKey, "[redacted]", StringComparison.Ordinal);
+            var (accepted, text) = ParseResponse(body);
 
-            if (response.IsSuccessStatusCode)
+            // Only JellyTrack's own acknowledgement counts. A web page, a login portal
+            // or a proxy also answers 200 although no event was stored.
+            if (response.IsSuccessStatusCode && accepted)
             {
-                var message = string.IsNullOrWhiteSpace(responseBody)
-                    ? "Connection successful."
-                    : responseBody;
-                return new TestConnectionResult(true, response.StatusCode, message, endpoint.ToString());
+                return new TestConnectionResult(true, response.StatusCode, text ?? "Connection successful.", endpoint.ToString());
             }
 
-            _logger.LogWarning(
-                "JellyTrack test connection failed with {StatusCode}. Response: {Response}",
-                (int)response.StatusCode,
-                responseBody.Replace(normalizedApiKey, "[redacted]", StringComparison.Ordinal));
-
-            var failureMessage = string.IsNullOrWhiteSpace(responseBody)
-                ? $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}"
-                : responseBody;
-
-            return new TestConnectionResult(false, response.StatusCode, failureMessage, endpoint.ToString());
+            return new TestConnectionResult(false, response.StatusCode, DescribeRejection(endpoint, response, text), endpoint.ToString());
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             return new TestConnectionResult(false, null, "Request timed out while contacting JellyTrack.", endpoint.ToString());
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogWarning(ex, "JellyTrack test connection request failed");
-            return new TestConnectionResult(false, null, "Failed to connect to JellyTrack server. Verify URL and network reachability.", endpoint.ToString());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error testing connection to JellyTrack");
-            return new TestConnectionResult(false, null, "Unexpected connection error. Check server logs for details.", endpoint.ToString());
-        }
-    }
-
-    public PluginRuntimeMetricsSnapshot GetRuntimeMetricsSnapshot()
-    {
-        int? lastHttpCode;
-        lock (_telemetryLock)
-        {
-            lastHttpCode = _lastHttpCode;
-        }
-
-        return new PluginRuntimeMetricsSnapshot(
-            QueueDepth: GetQueueDepth(),
-            RetryAttempts: Volatile.Read(ref _retryAttempts),
-            LastHttpCode: lastHttpCode,
-            CoalescedProgressEvents: Volatile.Read(ref _coalescedProgressEventsCount));
-    }
-
-    private async Task<bool> SendSingleEventAsync(Uri endpoint, string apiKey, PluginEvent eventPayload, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            cancellationToken = timeout.Token;
-            using var request = BuildAuthenticatedRequest(endpoint, apiKey, eventPayload);
-
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            lock (_telemetryLock)
-            {
-                _lastHttpCode = (int)response.StatusCode;
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                if (string.Equals(eventPayload.Event, "PlaybackProgress", StringComparison.Ordinal))
-                {
-                    _logger.LogDebug("JellyTrack event {Event} sent successfully", eventPayload.Event);
-                }
-                else
-                {
-                    _logger.LogInformation("JellyTrack event {Event} sent successfully", eventPayload.Event);
-                }
-                return true;
-            }
-
-            var responseBody = await ReadResponseBodyAsync(response, cancellationToken).ConfigureAwait(false);
-            _logger.LogWarning(
-                "JellyTrack API returned {StatusCode} for event {Event}. Response: {Response}",
-                response.StatusCode,
-                eventPayload.Event,
-                responseBody.Replace(apiKey, "[redacted]", StringComparison.Ordinal));
-            // Invalid payloads cannot heal on retry; authentication may heal after key rotation.
-            var code = (int)response.StatusCode;
-            if (code is >= 400 and < 500 && code is not (401 or 403 or 408 or 429))
-            {
-                _logger.LogWarning("Discarding rejected JellyTrack event {Event} (HTTP {Code})", eventPayload.Event, code);
-                return true;
-            }
-            return false;
-        }
-        catch (TaskCanceledException)
-        {
-            _logger.LogWarning("JellyTrack API request timed out for event {Event}", eventPayload.Event);
-            return false;
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogWarning(ex, "Failed to send event {Event} to JellyTrack", eventPayload.Event);
-            return false;
+            _logger.LogDebug(ex, "JellyTrack request failed");
+            return new TestConnectionResult(false, null, DescribeConnectionFailure(endpoint, ex), endpoint.ToString());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unexpected error sending event {Event} to JellyTrack", eventPayload.Event);
-            return false;
+            return new TestConnectionResult(false, null, "Unexpected connection error. Check server logs for details.", endpoint.ToString());
         }
+    }
+
+    // JellyTrack answers {"success":true,"message":...} or {"error":...}.
+    private static (bool Accepted, string? Text) ParseResponse(string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (false, null);
+            }
+
+            var accepted = root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True;
+            foreach (var name in new[] { "error", "message" })
+            {
+                if (root.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String)
+                {
+                    return (accepted, text.GetString());
+                }
+            }
+
+            return (accepted, null);
+        }
+        catch (JsonException)
+        {
+            var text = body.Trim();
+            return (false, text.Length == 0 || text.StartsWith('<') ? null : text);
+        }
+    }
+
+    private static string DescribeRejection(Uri endpoint, HttpResponseMessage response, string? text)
+    {
+        var code = (int)response.StatusCode;
+        if (code is >= 300 and < 400)
+        {
+            var target = response.Headers.Location is { } location ? new Uri(endpoint, location).GetLeftPart(UriPartial.Path) : "another address";
+            return $"HTTP {code}: this address redirects to {target}. Enter the final JellyTrack address in the plugin.";
+        }
+
+        if (response.IsSuccessStatusCode || (code is 404 or 405 && text is null))
+        {
+            return $"HTTP {code}: {endpoint} is not the JellyTrack event endpoint, nothing was recorded. Use only the base address, for example http://192.168.1.100:3000.";
+        }
+
+        return text ?? $"HTTP {code} {response.ReasonPhrase}";
+    }
+
+    private static string DescribeConnectionFailure(Uri endpoint, HttpRequestException ex)
+    {
+        var cause = ex.GetBaseException().Message;
+        return ex.HttpRequestError switch
+        {
+            HttpRequestError.SecureConnectionError =>
+                $"HTTPS connection to {endpoint.Authority} failed. The server must accept TLS 1.3 and its certificate must be trusted by the Jellyfin host. Cause: {cause}",
+            HttpRequestError.NameResolutionError =>
+                $"Host name {endpoint.Host} cannot be resolved from the Jellyfin server.",
+            _ => $"Failed to connect to {endpoint.Authority} from the Jellyfin server. In Docker, localhost is the Jellyfin container itself. Cause: {cause}",
+        };
     }
 
     private int GetQueueDepth()

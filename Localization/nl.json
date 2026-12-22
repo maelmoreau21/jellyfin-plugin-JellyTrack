@@ -3,7 +3,7 @@
   "plugin.description": "Verstuurt afspeelgebeurtenissen en mediametadata naar JellyTrack voor analyse.",
   "config.enable": "Plugin inschakelen",
   "config.jellytrackUrl.label": "JellyTrack URL",
-  "config.jellytrackUrl.description": "Doel-URL. Voorbeelden: http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "Doel-URL. Voorbeelden: http://192.168.1.100:3000",
   "config.apiKey.label": "API-sleutel",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Interval levenssignaal (seconden)",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "Afspelen sluiten wanneer een sessie eindigt",
   "config.preferredLanguage.auto": "Auto - gebruik taal van Jellyfin-server",
   "task.heartbeat.name": "JellyTrack-heartbeat",
-  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
+  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information.",
+  "config.status.disabled": "Plugin uitgeschakeld: er worden geen gebeurtenissen verzonden. Vink de activering aan en sla op.",
+  "config.status.ok": "Laatste door JellyTrack geaccepteerde verzending: {date}",
+  "config.status.error": "JellyTrack ontvangt geen gebeurtenissen. {message} (in wachtrij: {count})",
+  "config.status.none": "Nog geen verzending sinds de start van Jellyfin."
 }

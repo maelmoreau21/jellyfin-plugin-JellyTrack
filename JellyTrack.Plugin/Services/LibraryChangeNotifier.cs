@@ -24,6 +24,7 @@ public class LibraryChangeNotifier : IHostedService, IDisposable
     private readonly object _timerLock = new();
     private const int DebounceSeconds = 30;
     private const int MaxPendingItems = 1000;
+    private const int ItemsPerEvent = 100;
     private int _flushing;
     private bool _stopped;
 
@@ -146,15 +147,15 @@ public class LibraryChangeNotifier : IHostedService, IDisposable
 
         _logger.LogDebug("Sending LibraryChanged event with {Count} items", items.Count);
 
-        var libraryItems = items.Select(BuildLibraryItem).ToList();
-
-        var payload = new LibraryChangedEvent
+        // Small batches: one slow request must not hold back playback events.
+        foreach (var batch in items.Chunk(ItemsPerEvent))
         {
-            Timestamp = DateTime.UtcNow,
-            Items = libraryItems
-        };
-
-        await _apiClient.SendEventAsync(payload).ConfigureAwait(false);
+            await _apiClient.SendEventAsync(new LibraryChangedEvent
+            {
+                Timestamp = DateTime.UtcNow,
+                Items = batch.Select(BuildLibraryItem).ToList()
+            }).ConfigureAwait(false);
+        }
     }
 
     private LibraryItem BuildLibraryItem(BaseItem item)

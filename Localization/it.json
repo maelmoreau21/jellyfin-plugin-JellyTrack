@@ -3,7 +3,7 @@
   "plugin.description": "Invia eventi di riproduzione e metadati a JellyTrack per l'analisi.",
   "config.enable": "Abilita plugin",
   "config.jellytrackUrl.label": "URL di JellyTrack",
-  "config.jellytrackUrl.description": "URL di destinazione. Esempi: http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "URL di destinazione. Esempi: http://192.168.1.100:3000",
   "config.apiKey.label": "Chiave API",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Intervallo del segnale di vita (secondi)",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "Chiudi le riproduzioni quando termina una sessione",
   "config.preferredLanguage.auto": "Auto - usa la lingua del server Jellyfin",
   "task.heartbeat.name": "Segnale di vita JellyTrack",
-  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
+  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information.",
+  "config.status.disabled": "Plugin disattivato: nessun evento viene inviato. Seleziona la casella di attivazione e salva.",
+  "config.status.ok": "Ultimo invio accettato da JellyTrack: {date}",
+  "config.status.error": "JellyTrack non riceve gli eventi. {message} (in attesa: {count})",
+  "config.status.none": "Nessun invio dall’avvio di Jellyfin."
 }

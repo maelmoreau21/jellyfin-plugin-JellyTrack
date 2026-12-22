@@ -1,5 +1,8 @@
 using JellyTrack.Plugin;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Events;
+using MediaBrowser.Controller.Events.Session;
+using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -26,5 +29,11 @@ public sealed class PluginServiceRegistratorTests
         Assert.Contains(typeof(JellyTrack.Plugin.Services.JellyTrackApiClient), registeredTypes);
         Assert.Contains(typeof(JellyTrack.Plugin.Services.HeartbeatService), registeredTypes);
         Assert.Contains(typeof(JellyTrack.Plugin.Services.PlaybackSessionTelemetryState), registeredTypes);
+
+        // Exactly one capture path per playback event.
+        Assert.Single(registeredTypes, typeof(IEventConsumer<PlaybackStartEventArgs>));
+        Assert.Single(registeredTypes, typeof(IEventConsumer<PlaybackProgressEventArgs>));
+        Assert.Single(registeredTypes, typeof(IEventConsumer<PlaybackStopEventArgs>));
+        Assert.Single(registeredTypes, typeof(IEventConsumer<SessionEndedEventArgs>));
     }
 }

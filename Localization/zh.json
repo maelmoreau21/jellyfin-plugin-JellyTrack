@@ -3,7 +3,7 @@
   "plugin.description": "将播放事件和媒体元数据发送到 JellyTrack 以进行分析。",
   "config.enable": "启用插件",
   "config.jellytrackUrl.label": "JellyTrack URL",
-  "config.jellytrackUrl.description": "目标 URL。示例：http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "目标 URL。示例：http://192.168.1.100:3000",
   "config.apiKey.label": "API 密钥",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Heartbeat 间隔（秒）",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "会话结束时关闭播放",
   "config.preferredLanguage.auto": "自动 - 使用 Jellyfin 服务器语言",
   "task.heartbeat.name": "JellyTrack 心跳",
-  "task.heartbeat.description": "定期向 JellyTrack 发送 heartbeat，包含用户和插件状态信息。"
+  "task.heartbeat.description": "定期向 JellyTrack 发送 heartbeat，包含用户和插件状态信息。",
+  "config.status.disabled": "插件已禁用：不会发送任何事件。请勾选启用插件并保存。",
+  "config.status.ok": "JellyTrack 最近一次接收：{date}",
+  "config.status.error": "JellyTrack 未收到事件。{message}（待发送：{count}）",
+  "config.status.none": "Jellyfin 启动后尚未发送。"
 }

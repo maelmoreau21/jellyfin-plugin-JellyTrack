@@ -3,7 +3,7 @@
   "plugin.description": "Sends playback events and media metadata to JellyTrack for analysis.",
   "config.enable": "Enable plugin",
   "config.jellytrackUrl.label": "JellyTrack URL",
-  "config.jellytrackUrl.description": "Target URL. Examples: http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "Target URL. Examples: http://192.168.1.100:3000",
   "config.apiKey.label": "API Key",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Heartbeat interval (seconds)",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "Close playbacks when a session ends",
   "config.preferredLanguage.auto": "Auto - use Jellyfin server language",
   "task.heartbeat.name": "JellyTrack Heartbeat",
-  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
+  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information.",
+  "config.status.disabled": "Plugin disabled: no event is sent. Tick \"Enable plugin\", then save.",
+  "config.status.ok": "Last delivery accepted by JellyTrack: {date}",
+  "config.status.error": "JellyTrack is not receiving events. {message} (pending: {count})",
+  "config.status.none": "No delivery yet since Jellyfin started."
 }

@@ -2,85 +2,93 @@
 <html lang="en">
 <head>
     <title>JellyTrack</title>
-    <style>
-        .jellytrack-api-key-wrapper {
-            position: relative;
-            width: 100%;
-            display: flex;
-            align-items: center;
-        }
-
-        .jellytrack-api-key-wrapper .emby-input,
-        .jellytrack-api-key-wrapper input[is="emby-input"] {
-            box-sizing: border-box;
-            width: 100%;
-            padding-right: 5.5em;
-        }
-
-        .jellytrack-api-key-wrapper .jellytrack-toggle-btn {
-            position: absolute;
-            right: 4px;
-            top: 50%;
-            transform: translateY(-50%);
-            margin: 0;
-            padding: 0.35em 0.75em;
-            min-width: 4.5em;
-            height: calc(100% - 8px);
-            font-size: 0.85em;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 2;
-        }
-
-        .jellytrack-test-row {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 1em;
-            margin-top: 1.5em;
-        }
-
-        .jellytrack-badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.4em 0.85em;
-            border-radius: 6px;
-            font-size: 0.9em;
-            font-weight: 500;
-            line-height: 1.4;
-            transition: all 0.2s ease;
-        }
-
-        .jellytrack-badge:empty {
-            display: none;
-        }
-
-        .jellytrack-badge-success {
-            background-color: rgba(46, 160, 67, 0.18);
-            color: #3fb950;
-            border: 1px solid rgba(46, 160, 67, 0.35);
-        }
-
-        .jellytrack-badge-error {
-            background-color: rgba(248, 81, 73, 0.18);
-            color: #f85149;
-            border: 1px solid rgba(248, 81, 73, 0.35);
-        }
-
-        .jellytrack-badge-loading {
-            background-color: rgba(56, 139, 253, 0.18);
-            color: #58a6ff;
-            border: 1px solid rgba(56, 139, 253, 0.35);
-        }
-    </style>
 </head>
 <body>
     <div id="jellytrackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage"
          data-require="emby-input,emby-button,emby-checkbox,emby-select">
+        <!-- Jellyfin loads only this element: styles placed in <head> are ignored. -->
+        <style>
+            .jellytrack-api-key-wrapper {
+                position: relative;
+                width: 100%;
+                display: flex;
+                align-items: center;
+            }
+
+            .jellytrack-api-key-wrapper .emby-input,
+            .jellytrack-api-key-wrapper input[is="emby-input"] {
+                box-sizing: border-box;
+                width: 100%;
+                padding-right: 5.5em;
+            }
+
+            .jellytrack-api-key-wrapper .jellytrack-toggle-btn {
+                position: absolute;
+                right: 4px;
+                top: 50%;
+                transform: translateY(-50%);
+                margin: 0;
+                padding: 0.35em 0.75em;
+                min-width: 4.5em;
+                height: calc(100% - 8px);
+                font-size: 0.85em;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                z-index: 2;
+            }
+
+            .jellytrack-test-row {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 1em;
+                margin-top: 1.5em;
+            }
+
+            .jellytrack-badge {
+                display: inline-flex;
+                align-items: center;
+                padding: 0.4em 0.85em;
+                border-radius: 6px;
+                font-size: 0.9em;
+                font-weight: 500;
+                line-height: 1.4;
+                transition: all 0.2s ease;
+            }
+
+            .jellytrack-badge.jellytrack-status {
+                display: flex;
+                margin: 1em 0;
+                overflow-wrap: anywhere;
+            }
+
+            .jellytrack-badge:empty {
+                display: none;
+            }
+
+            .jellytrack-badge-success {
+                background-color: rgba(46, 160, 67, 0.18);
+                color: #3fb950;
+                border: 1px solid rgba(46, 160, 67, 0.35);
+            }
+
+            .jellytrack-badge-error {
+                background-color: rgba(248, 81, 73, 0.18);
+                color: #f85149;
+                border: 1px solid rgba(248, 81, 73, 0.35);
+            }
+
+            .jellytrack-badge-loading {
+                background-color: rgba(56, 139, 253, 0.18);
+                color: #58a6ff;
+                border: 1px solid rgba(56, 139, 253, 0.35);
+            }
+        </style>
         <div data-role="content">
             <div class="content-primary">
+                <div id="jellytrackStatus" class="jellytrack-badge jellytrack-status" role="status"></div>
                 <form id="jellytrackConfigForm">
                     <div class="sectionTitleContainer flex align-items-center">
                         <h2 class="sectionTitle" data-i18n="plugin.title">JellyTrack</h2>
@@ -100,8 +108,8 @@
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="txtJellyTrackUrl" data-i18n="config.jellytrackUrl.label">JellyTrack URL</label>
                         <input id="txtJellyTrackUrl" type="url" is="emby-input"
-                               placeholder="http://192.168.1.100:3000/api/plugin/events" />
-                        <div class="fieldDescription" data-i18n="config.jellytrackUrl.description">Target URL. Examples: http://192.168.1.100:3000/api/plugin/events</div>
+                               placeholder="http://192.168.1.100:3000" />
+                        <div class="fieldDescription" data-i18n="config.jellytrackUrl.description">Target URL. Examples: http://192.168.1.100:3000</div>
                     </div>
 
                     <div class="inputContainer">
@@ -229,7 +237,7 @@
                                 "plugin.description": "Sendet Wiedergabeereignisse und Metadaten an JellyTrack zur Analyse.",
                                 "config.enable": "Plugin aktivieren",
                                 "config.jellytrackUrl.label": "JellyTrack-URL",
-                                "config.jellytrackUrl.description": "Ziel-URL. Beispiele: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "Ziel-URL. Beispiele: http://192.168.1.100:3000",
                                 "config.apiKey.label": "API-Schlüssel",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Intervall des Lebenszeichens (Sekunden)",
@@ -265,11 +273,15 @@
                                 "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
                       },
                       "en": {
+                                "config.status.disabled": "Plugin disabled: no event is sent. Tick \"Enable plugin\", then save.",
+                                "config.status.ok": "Last delivery accepted by JellyTrack: {date}",
+                                "config.status.error": "JellyTrack is not receiving events. {message} (pending: {count})",
+                                "config.status.none": "No delivery yet since Jellyfin started.",
                                 "plugin.title": "JellyTrack",
                                 "plugin.description": "Sends playback events and media metadata to JellyTrack for analysis.",
                                 "config.enable": "Enable plugin",
                                 "config.jellytrackUrl.label": "JellyTrack URL",
-                                "config.jellytrackUrl.description": "Target URL. Examples: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "Target URL. Examples: http://192.168.1.100:3000",
                                 "config.apiKey.label": "API Key",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Heartbeat interval (seconds)",
@@ -309,7 +321,7 @@
                                 "plugin.description": "Envía eventos de reproducción y metadatos a JellyTrack para análisis.",
                                 "config.enable": "Activar el plugin",
                                 "config.jellytrackUrl.label": "URL de JellyTrack",
-                                "config.jellytrackUrl.description": "URL de destino. Ejemplos: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "URL de destino. Ejemplos: http://192.168.1.100:3000",
                                 "config.apiKey.label": "Clave API",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Intervalo de señal de vida (segundos)",
@@ -349,7 +361,7 @@
                                 "plugin.description": "Envoie les événements de lecture et les métadonnées vers JellyTrack pour l’analyse.",
                                 "config.enable": "Activer le plugin",
                                 "config.jellytrackUrl.label": "URL de JellyTrack",
-                                "config.jellytrackUrl.description": "URL cible. Exemples : http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "URL cible. Exemples : http://192.168.1.100:3000",
                                 "config.apiKey.label": "Clé API",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Intervalle du signal de vie (secondes)",
@@ -389,7 +401,7 @@
                                 "plugin.description": "Invia eventi di riproduzione e metadati a JellyTrack per l'analisi.",
                                 "config.enable": "Abilita plugin",
                                 "config.jellytrackUrl.label": "URL di JellyTrack",
-                                "config.jellytrackUrl.description": "URL di destinazione. Esempi: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "URL di destinazione. Esempi: http://192.168.1.100:3000",
                                 "config.apiKey.label": "Chiave API",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Intervallo del segnale di vita (secondi)",
@@ -429,7 +441,7 @@
                                 "plugin.description": "Verstuurt afspeelgebeurtenissen en mediametadata naar JellyTrack voor analyse.",
                                 "config.enable": "Plugin inschakelen",
                                 "config.jellytrackUrl.label": "JellyTrack URL",
-                                "config.jellytrackUrl.description": "Doel-URL. Voorbeelden: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "Doel-URL. Voorbeelden: http://192.168.1.100:3000",
                                 "config.apiKey.label": "API-sleutel",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Interval levenssignaal (seconden)",
@@ -469,7 +481,7 @@
                                 "plugin.description": "Wysyła zdarzenia odtwarzania i metadane do JellyTrack w celu analizy.",
                                 "config.enable": "Włącz wtyczkę",
                                 "config.jellytrackUrl.label": "Adres URL JellyTrack",
-                                "config.jellytrackUrl.description": "Adres docelowy. Przykłady: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "Adres docelowy. Przykłady: http://192.168.1.100:3000",
                                 "config.apiKey.label": "Klucz API",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Interwał sygnału aktywności (sekundy)",
@@ -509,7 +521,7 @@
                                 "plugin.description": "Envia eventos de reprodução e metadados para o JellyTrack para análise.",
                                 "config.enable": "Ativar plugin",
                                 "config.jellytrackUrl.label": "URL do JellyTrack",
-                                "config.jellytrackUrl.description": "URL de destino. Exemplos: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "URL de destino. Exemplos: http://192.168.1.100:3000",
                                 "config.apiKey.label": "Chave API",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Intervalo do sinal de vida (segundos)",
@@ -549,7 +561,7 @@
                                 "plugin.description": "Отправляет события воспроизведения и метаданные в JellyTrack для анализа.",
                                 "config.enable": "Включить плагин",
                                 "config.jellytrackUrl.label": "URL JellyTrack",
-                                "config.jellytrackUrl.description": "Целевой URL. Примеры: http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "Целевой URL. Примеры: http://192.168.1.100:3000",
                                 "config.apiKey.label": "API-ключ",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Интервал сигнала активности (секунды)",
@@ -589,7 +601,7 @@
                                 "plugin.description": "将播放事件和媒体元数据发送到 JellyTrack 以进行分析。",
                                 "config.enable": "启用插件",
                                 "config.jellytrackUrl.label": "JellyTrack URL",
-                                "config.jellytrackUrl.description": "目标 URL。示例：http://192.168.1.100:3000/api/plugin/events",
+                                "config.jellytrackUrl.description": "目标 URL。示例：http://192.168.1.100:3000",
                                 "config.apiKey.label": "API 密钥",
                                 "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
                                 "config.heartbeatInterval.label": "Heartbeat 间隔（秒）",
@@ -884,6 +896,36 @@
                 });
             }
 
+            // Jellyfin serializes plugin answers in PascalCase.
+            function field(data, name) {
+                if (!data || typeof data !== 'object') return null;
+                var value = data[name.charAt(0).toUpperCase() + name.slice(1)];
+                return value != null ? value : data[name];
+            }
+
+            function showStatus(kind, text) {
+                var el = document.querySelector('#jellytrackStatus');
+                el.textContent = text;
+                el.className = 'jellytrack-badge jellytrack-status jellytrack-badge-' + kind;
+            }
+
+            // Shows whether JellyTrack really receives the events, not only the settings.
+            function refreshStatus() {
+                return ApiClient.getJSON(ApiClient.getUrl('JellyTrack/Status')).then(function (status) {
+                    var error = field(status, 'lastError');
+                    var success = field(status, 'lastSuccessUtc');
+                    if (!field(status, 'enabled')) {
+                        showStatus('error', translate('config.status.disabled'));
+                    } else if (error) {
+                        showStatus('error', translate('config.status.error', { message: error, count: field(status, 'queueDepth') || 0 }));
+                    } else if (success) {
+                        showStatus('success', translate('config.status.ok', { date: new Date(success).toLocaleString() }));
+                    } else {
+                        showStatus('loading', translate('config.status.none'));
+                    }
+                }).catch(function () { showStatus('loading', ''); });
+            }
+
             var JellyTrackConfig = { pluginUniqueId: 'e5a2f2ed-7c2a-4a9f-b1d3-5e6f7a8b9c0d' };
 
             document.querySelector('#jellytrackConfigPage').addEventListener('pageshow', function () {
@@ -906,14 +948,14 @@
 
                     // Determine effective language (config override > browser) and load translations
                     var effective = config.PreferredLanguage && config.PreferredLanguage.trim() ? config.PreferredLanguage : (navigator.language || navigator.userLanguage || 'en');
-                    loadLocale(effective).finally(function () { Dashboard.hideLoadingMsg(); });
+                    loadLocale(effective).then(refreshStatus).finally(function () { Dashboard.hideLoadingMsg(); });
                 });
             });
 
             document.querySelector('#selPreferredLanguage').addEventListener('change', function () {
                 var val = this.value || '';
                 var effective = val || (navigator.language || navigator.userLanguage || 'en');
-                loadLocale(effective);
+                loadLocale(effective).then(refreshStatus);
             });
 
             document.querySelector('#btnToggleApiKey').addEventListener('click', function () {
@@ -950,28 +992,12 @@
                 postPluginJson(requestUrl, { url: url, apiKey: apiKey }).then(function (result) {
                     var data = result && result.data ? result.data : null;
 
-                    if (result && result.ok) {
-                        if (data && data.endpoint) {
-                            resultEl.textContent = translate('config.test.connection.success', { endpoint: data.endpoint });
-                        } else {
-                            resultEl.textContent = translate('config.test.connection.success.simple');
-                        }
+                    if (result && result.ok && field(data, 'success')) {
+                        resultEl.textContent = translate('config.test.connection.success', { endpoint: field(data, 'endpoint') });
                         resultEl.className = 'jellytrack-badge jellytrack-badge-success';
                     } else {
-                        var rawMsg = (
-                            data && (data.message || data.Message || data.error || data.Error)
-                        ) ? (
-                            data.message || data.Message || data.error || data.Error
-                        ) : ('HTTP ' + (result && result.status ? result.status : 0));
-
-                        if (typeof rawMsg === 'string' && rawMsg.trim().startsWith('{')) {
-                            try {
-                                var parsed = JSON.parse(rawMsg);
-                                rawMsg = parsed.message || parsed.Message || parsed.error || parsed.Error || rawMsg;
-                            } catch (_) {}
-                        }
-
-                        resultEl.textContent = translate('config.test.connection.error', { message: rawMsg });
+                        var message = field(data, 'message') || ('HTTP ' + (result && result.status ? result.status : 0));
+                        resultEl.textContent = translate('config.test.connection.error', { message: message });
                         resultEl.className = 'jellytrack-badge jellytrack-badge-error';
                     }
                 }).catch(function (err) {
@@ -1006,10 +1032,14 @@
                     config.TrackSessionEnded = document.querySelector('#chkTrackSessionEnded').checked;
                     config.PreferredLanguage = document.querySelector('#selPreferredLanguage').value || '';
 
-                    ApiClient.updatePluginConfiguration(JellyTrackConfig.pluginUniqueId, config).then(function () {
-                        var heartbeatUrl = (window.ApiClient && typeof ApiClient.getUrl === 'function') ? ApiClient.getUrl('JellyTrack/HeartbeatNow') : '/JellyTrack/HeartbeatNow';
-                        return postPluginJson(heartbeatUrl, {}).finally(function () { Dashboard.processPluginConfigurationUpdateResult(); });
+                    return ApiClient.updatePluginConfiguration(JellyTrackConfig.pluginUniqueId, config).then(function (updated) {
+                        // The heartbeat updates the delivery status displayed just after.
+                        var heartbeat = config.Enabled ? postPluginJson(ApiClient.getUrl('JellyTrack/HeartbeatNow'), {}) : Promise.resolve();
+                        return heartbeat.then(refreshStatus).finally(function () { Dashboard.processPluginConfigurationUpdateResult(updated); });
                     });
+                }).catch(function (err) {
+                    Dashboard.hideLoadingMsg();
+                    showStatus('error', translate('config.test.connection.error', { message: (err && err.message) || ('HTTP ' + ((err && err.status) || 0)) }));
                 });
 
                 return false;

@@ -1,6 +1,6 @@
 name: "JellyTrack"
 guid: "e5a2f2ed-7c2a-4a9f-b1d3-5e6f7a8b9c0d"
-version: "2.2.2.0"
+version: "2.2.3.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "JellyTrack"
@@ -14,6 +14,14 @@ category: "General"
 artifacts:
   - "Jellyfin.Plugin.JellyTrack.dll"
 changelog: |
+  ## v2.2.3.0
+  - Load on every Jellyfin 12.x: 2.2.0 to 2.2.2 were refused by Jellyfin 12.0 to 12.3.
+  - Only count an event as sent when JellyTrack confirms it. A wrong address (web page, login portal) no longer looks successful.
+  - Settings page: show the last accepted delivery, the exact error, or that the plugin is disabled.
+  - Explain redirects, HTTPS/TLS 1.3, host name and connection errors.
+  - One event JellyTrack cannot store no longer blocks all the following ones.
+  - Capture each playback event once, in order; send library changes in small batches.
+
   ## v2.2.2.0
   - TLS 1.3 only for https:// endpoints, required for post-quantum key exchange (X25519MLKEM768).
   - Admin > Plugin health in JellyTrack now shows the encryption used by the plugin.

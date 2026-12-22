@@ -22,6 +22,10 @@ public sealed class HeartbeatEvent : PluginEvent
     [JsonPropertyName("serverLanguage")]
     public string? ServerLanguage { get; set; }
 
+    // JellyTrack uses it to know when a silent plugin is really offline.
+    [JsonPropertyName("heartbeatIntervalSeconds")]
+    public int HeartbeatIntervalSeconds { get; set; }
+
     [JsonPropertyName("pluginMetrics")]
     public HeartbeatPluginMetrics? PluginMetrics { get; set; }
 }

@@ -76,8 +76,6 @@ public class JellyTrackController : ControllerBase
     [Authorize(Policy = "RequiresElevation")]
     [ProducesResponseType((int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
-    [ProducesResponseType((int)HttpStatusCode.ServiceUnavailable)]
-    [ProducesResponseType((int)HttpStatusCode.InternalServerError)]
     public async Task<ActionResult> TestConnection([FromBody] TestRequest? request, CancellationToken cancellationToken)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Url) || string.IsNullOrWhiteSpace(request.ApiKey))
@@ -98,54 +96,18 @@ public class JellyTrackController : ControllerBase
             });
         }
 
-        var testEvent = new HeartbeatEvent
-        {
-            PluginVersion = Plugin.Instance?.Version.ToString() ?? "0.0.0.0",
-            ServerId = _applicationHost.SystemId,
-            ServerName = _applicationHost.FriendlyName,
-            JellyfinVersion = _applicationHost.ApplicationVersionString,
-            Users = new List<HeartbeatUser>(),
-            PluginMetrics = BuildHeartbeatMetrics()
-        };
-
-        try 
-        {
-            var result = await _apiClient.TestConnectionAsync(request.Url, request.ApiKey, testEvent, cancellationToken);
-            var response = new TestConnectionResponse
-            {
-                Success = result.Success,
-                Endpoint = result.Endpoint,
-                StatusCode = (int?)result.StatusCode,
-                Message = result.Message
-            };
-
-            if (result.Success)
-            {
-                return Ok(response);
-            }
-
-            return StatusCode((int)(result.StatusCode ?? HttpStatusCode.ServiceUnavailable), response);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error testing connection to JellyTrack");
-            return StatusCode((int)HttpStatusCode.InternalServerError, new TestConnectionResponse
-            {
-                Success = false,
-                Message = "An unexpected error occurred while testing connection. Check server logs."
-            });
-        }
+        var testEvent = HeartbeatService.BuildHeartbeat(_apiClient, _applicationHost, new List<HeartbeatUser>());
+        return Ok(ToResponse(await _apiClient.TestConnectionAsync(request.Url, request.ApiKey, testEvent, cancellationToken).ConfigureAwait(false)));
     }
 
+    /// <summary>Delivers a heartbeat immediately and returns JellyTrack's real answer.</summary>
     [HttpPost("HeartbeatNow")]
     [Authorize(Policy = "RequiresElevation")]
     [ProducesResponseType((int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
-    [ProducesResponseType((int)HttpStatusCode.ServiceUnavailable)]
     public async Task<ActionResult> SendHeartbeatNow(CancellationToken cancellationToken)
     {
-        var config = Plugin.Instance?.Configuration;
-        if (config is null || !config.Enabled)
+        if (Plugin.Instance?.Configuration is not { Enabled: true })
         {
             return BadRequest(new TestConnectionResponse
             {
@@ -154,61 +116,49 @@ public class JellyTrackController : ControllerBase
             });
         }
 
-        if (string.IsNullOrWhiteSpace(config.JellyTrackUrl) || string.IsNullOrWhiteSpace(config.ApiKey))
-        {
-            return BadRequest(new TestConnectionResponse
-            {
-                Success = false,
-                Message = "JellyTrack URL and API key must be configured first."
-            });
-        }
+        var payload = HeartbeatService.BuildHeartbeat(
+            _apiClient, _applicationHost, UserSnapshotResolver.ResolveHeartbeatUsers(_userManager, _logger));
+        return Ok(ToResponse(await _apiClient.SendNowAsync(payload, cancellationToken).ConfigureAwait(false)));
+    }
 
-        var payload = BuildHeartbeatPayload();
-        var success = await _apiClient.SendEventAsync(payload, cancellationToken).ConfigureAwait(false);
-        if (success)
+    /// <summary>Delivery state shown on the configuration page.</summary>
+    [HttpGet("Status")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType((int)HttpStatusCode.OK)]
+    public ActionResult GetStatus()
+    {
+        var metrics = _apiClient.GetRuntimeMetricsSnapshot();
+        return Ok(new DeliveryStatusResponse
         {
-            return Ok(new TestConnectionResponse
-            {
-                Success = true,
-                Message = "Heartbeat sent successfully."
-            });
-        }
-
-        return StatusCode((int)HttpStatusCode.ServiceUnavailable, new TestConnectionResponse
-        {
-            Success = false,
-            Message = "Heartbeat could not be delivered to JellyTrack. Check Jellyfin logs for details."
+            Enabled = Plugin.Instance?.Configuration.Enabled ?? false,
+            QueueDepth = metrics.QueueDepth,
+            LastSuccessUtc = metrics.LastSuccessUtc,
+            LastError = metrics.LastError,
         });
     }
 
-    private HeartbeatEvent BuildHeartbeatPayload()
+    // A failed test is still a completed request. Forwarding JellyTrack's 401 would make
+    // the Jellyfin web client believe that its own session has expired.
+    private static TestConnectionResponse ToResponse(TestConnectionResult result) => new()
     {
-        return new HeartbeatEvent
-        {
-            PluginVersion = Plugin.Instance?.Version.ToString() ?? "0.0.0.0",
-            ServerId = _applicationHost.SystemId,
-            ServerName = _applicationHost.FriendlyName,
-            JellyfinVersion = _applicationHost.ApplicationVersionString,
-            Users = UserSnapshotResolver.ResolveHeartbeatUsers(_userManager, _logger),
-            PluginMetrics = BuildHeartbeatMetrics(),
-        };
-    }
-
-    private HeartbeatPluginMetrics BuildHeartbeatMetrics()
-    {
-        var metrics = _apiClient.GetRuntimeMetricsSnapshot();
-        return new HeartbeatPluginMetrics
-        {
-            QueueDepth = metrics.QueueDepth,
-            Retries = metrics.RetryAttempts,
-            LastHttpCode = metrics.LastHttpCode,
-        };
-    }
+        Success = result.Success,
+        Endpoint = result.Endpoint,
+        StatusCode = (int?)result.StatusCode,
+        Message = result.Message
+    };
 
     public class TestRequest
     {
         public string Url { get; set; } = string.Empty;
         public string ApiKey { get; set; } = string.Empty;
+    }
+
+    public class DeliveryStatusResponse
+    {
+        public bool Enabled { get; set; }
+        public int QueueDepth { get; set; }
+        public DateTime? LastSuccessUtc { get; set; }
+        public string? LastError { get; set; }
     }
 
     public class TestConnectionResponse

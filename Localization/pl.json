@@ -3,7 +3,7 @@
   "plugin.description": "Wysyła zdarzenia odtwarzania i metadane do JellyTrack w celu analizy.",
   "config.enable": "Włącz wtyczkę",
   "config.jellytrackUrl.label": "Adres URL JellyTrack",
-  "config.jellytrackUrl.description": "Adres docelowy. Przykłady: http://192.168.1.100:3000/api/plugin/events",
+  "config.jellytrackUrl.description": "Adres docelowy. Przykłady: http://192.168.1.100:3000",
   "config.apiKey.label": "Klucz API",
   "config.apiKey.placeholder": "jt_xxxxxxxxxxxx",
   "config.heartbeatInterval.label": "Interwał sygnału aktywności (sekundy)",
@@ -36,5 +36,9 @@
   "config.trackSessionEnded": "Zamykaj odtwarzanie po zakonczeniu sesji",
   "config.preferredLanguage.auto": "Auto - uzyj jezyka serwera Jellyfin",
   "task.heartbeat.name": "Sygnał życia JellyTrack",
-  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information."
+  "task.heartbeat.description": "Sends a periodic heartbeat to JellyTrack with user and plugin health information.",
+  "config.status.disabled": "Wtyczka wyłączona: żadne zdarzenia nie są wysyłane. Zaznacz włączenie wtyczki i zapisz.",
+  "config.status.ok": "Ostatnia wysyłka przyjęta przez JellyTrack: {date}",
+  "config.status.error": "JellyTrack nie odbiera zdarzeń. {message} (oczekujące: {count})",
+  "config.status.none": "Brak wysyłki od uruchomienia Jellyfin."
 }

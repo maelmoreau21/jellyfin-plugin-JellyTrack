@@ -29,7 +29,7 @@ public sealed class EventDeliveryTests
         {
             entered.TrySetResult();
             await Task.Delay(Timeout.Infinite, token);
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return Reply(HttpStatusCode.OK);
         }));
         using var client = Client(http, Configuration());
         await client.StartAsync(default);
@@ -50,7 +50,7 @@ public sealed class EventDeliveryTests
             attempts.Enqueue(body.RootElement.GetProperty("event").GetString()!);
             var code = first ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK;
             first = false;
-            return new HttpResponseMessage(code);
+            return Reply(code);
         }));
         using var client = Client(http, Configuration());
         await client.SendEventAsync(new PlaybackStartEvent());
@@ -72,7 +72,7 @@ public sealed class EventDeliveryTests
             var root = body.RootElement;
             sent.Enqueue(root.GetProperty("event").GetString() + ":" +
                 (root.TryGetProperty("positionTicks", out var position) ? position.GetInt64() : 0));
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return Reply(HttpStatusCode.OK);
         }));
         using var client = Client(http, Configuration());
         await client.SendEventAsync(new PlaybackStartEvent());
@@ -91,7 +91,7 @@ public sealed class EventDeliveryTests
     [Fact]
     public async Task ConcurrentQueueRemainsBounded()
     {
-        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))));
+        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(Reply(HttpStatusCode.OK))));
         var config = Configuration();
         config.RetryQueueSize = 10;
         using var client = Client(http, config);
@@ -104,10 +104,12 @@ public sealed class EventDeliveryTests
     [InlineData(HttpStatusCode.RequestEntityTooLarge, false)]
     [InlineData(HttpStatusCode.TooManyRequests, true)]
     [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.NotFound, true)]
+    [InlineData(HttpStatusCode.MovedPermanently, true)]
     public async Task PermanentRejectionsDoNotBlockQueueButTransientFailuresRetry(HttpStatusCode status, bool retry)
     {
         var count = 0;
-        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(
+        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(Reply(
             Interlocked.Increment(ref count) == 1 ? status : HttpStatusCode.OK))));
         using var client = Client(http, Configuration());
         await client.SendEventAsync(new HeartbeatEvent());
@@ -129,7 +131,7 @@ public sealed class EventDeliveryTests
             Assert.Equal("test-key", Assert.Single(request.Headers.GetValues("X-Api-Key")));
             Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
             delivered.TrySetResult(await request.Content.ReadAsStringAsync());
-            return new HttpResponseMessage(HttpStatusCode.OK);
+            return Reply(HttpStatusCode.OK);
         }));
         using var client = Client(http, Configuration());
         var user = Guid.NewGuid().ToString("D");
@@ -187,6 +189,87 @@ public sealed class EventDeliveryTests
         Assert.DoesNotContain("test-key", result.Message);
         Assert.Contains("[redacted]", result.Message);
     }
+
+    // A JellyTrack page URL pasted in the settings: the web app answers 200 with HTML.
+    [Fact]
+    public async Task WebPageAnsweringOkIsNotADelivery()
+    {
+        using var http = new HttpClient(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<!doctype html><html></html>"),
+        })));
+        using var client = Client(http, Configuration());
+        var result = await client.TestConnectionAsync("https://example.com/dashboard", "test-key", new HeartbeatEvent());
+        Assert.False(result.Success);
+        Assert.Contains("base address", result.Message);
+
+        await client.SendEventAsync(new PlaybackStartEvent());
+        await client.StartAsync(default);
+        await Eventually(() => client.GetRuntimeMetricsSnapshot().RetryAttempts > 1);
+        var metrics = client.GetRuntimeMetricsSnapshot();
+        Assert.Equal(1, metrics.QueueDepth);
+        Assert.Null(metrics.LastSuccessUtc);
+        Assert.Contains("base address", metrics.LastError);
+        await client.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task EventRefusedForeverByTheServerDoesNotBlockTheFollowingOnes()
+    {
+        var starts = 0;
+        using var http = new HttpClient(new Handler(async (request, _) =>
+        {
+            var start = (await request.Content!.ReadAsStringAsync()).Contains("PlaybackStart");
+            if (start) Interlocked.Increment(ref starts);
+            return Reply(start ? HttpStatusCode.InternalServerError : HttpStatusCode.OK);
+        }));
+        using var client = Client(http, Configuration());
+        client.RetryDelay = TimeSpan.FromMilliseconds(1);
+        await client.SendEventAsync(new PlaybackStartEvent());
+        await client.SendEventAsync(new PlaybackStopEvent());
+        await client.StartAsync(default);
+        await Eventually(() => client.GetRuntimeMetricsSnapshot().QueueDepth == 0);
+        Assert.Equal(JellyTrackApiClient.MaxServerErrorAttempts, starts);
+        Assert.NotNull(client.GetRuntimeMetricsSnapshot().LastSuccessUtc);
+        Assert.Null(client.GetRuntimeMetricsSnapshot().LastError);
+        await client.StopAsync(default);
+    }
+
+    [Fact]
+    public async Task RedirectNamesTheFinalAddressWithoutFollowingIt()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new Handler((_, _) =>
+        {
+            calls++;
+            var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+            response.Headers.Location = new Uri("https://secure.example.com/api/plugin/events?token=x");
+            return Task.FromResult(response);
+        }));
+        using var client = Client(http, Configuration());
+        var result = await client.TestConnectionAsync("http://example.com", "test-key", new HeartbeatEvent());
+        Assert.False(result.Success);
+        Assert.Contains("https://secure.example.com/", result.Message);
+        Assert.DoesNotContain("token", result.Message);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task EnabledPluginWithUnusableAddressReportsWhyNothingIsSent()
+    {
+        using var http = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("HTTP should not run")));
+        var config = Configuration();
+        config.JellyTrackUrl = "jellytrack:3000";
+        using var client = Client(http, config);
+        Assert.False(await client.SendEventAsync(new PlaybackStartEvent()));
+        Assert.Contains("missing or invalid", client.GetRuntimeMetricsSnapshot().LastError);
+    }
+
+    // Same shape as internal/plugin/events.go.
+    private static HttpResponseMessage Reply(HttpStatusCode code) => new(code)
+    {
+        Content = new StringContent(code == HttpStatusCode.OK ? """{"success":true,"message":"processed."}""" : """{"error":"refused"}"""),
+    };
 
     private static async Task Eventually(Func<bool> condition)
     {

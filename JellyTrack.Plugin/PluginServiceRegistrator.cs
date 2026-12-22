@@ -22,6 +22,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IScheduledTask>(sp => sp.GetRequiredService<HeartbeatService>());
         serviceCollection.AddSingleton<IHostedService>(sp => sp.GetRequiredService<HeartbeatService>());
 
+        // Jellyfin awaits these consumers in order for each event. Do not also subscribe to
+        // ISessionManager: every event would be captured twice and could be reordered.
         serviceCollection.AddSingleton<PlaybackStartNotifier>();
         serviceCollection.AddSingleton<IEventConsumer<PlaybackStartEventArgs>>(sp => sp.GetRequiredService<PlaybackStartNotifier>());
 
@@ -35,6 +37,5 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IEventConsumer<MediaBrowser.Controller.Events.Session.SessionEndedEventArgs>>(sp => sp.GetRequiredService<SessionEndedNotifier>());
 
         serviceCollection.AddHostedService<LibraryChangeNotifier>();
-        serviceCollection.AddHostedService<PlaybackSessionListener>();
     }
 }
